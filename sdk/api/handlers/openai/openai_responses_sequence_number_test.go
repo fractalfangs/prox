@@ -162,7 +162,7 @@ func TestResponsesSSEFramer_RenumbersSequenceNumbersAfterFilteredPrivateEvents(t
 		)
 	})
 
-	t.Run("codex client preserves response.metadata and shifts only dropped sequenced events", func(t *testing.T) {
+	t.Run("codex client preserves metadata and rate limits without shifting sequences", func(t *testing.T) {
 		var output bytes.Buffer
 		framer := &responsesSSEFramer{failureEvent: "response.failed", isCodexClient: true}
 
@@ -179,9 +179,12 @@ func TestResponsesSSEFramer_RenumbersSequenceNumbersAfterFilteredPrivateEvents(t
 		framer.Flush(&output)
 
 		got := parseResponsesSSEEvents(t, output.String())
-		assertEventSequences(t, got,
-			[]string{"response.created", "response.metadata", "response.completed"},
-			[]int64{0, 1, 2},
+		if len(got) != 5 || got[1].EventType != "codex.rate_limits" || got[1].HasSeq {
+			t.Fatalf("expected an unsequenced rate-limit event after response.created, got %+v", got)
+		}
+		assertEventSequences(t, slices.Delete(got, 1, 2),
+			[]string{"response.created", "response.metadata", "codex.rate_limits", "response.completed"},
+			[]int64{0, 1, 2, 3},
 		)
 	})
 
